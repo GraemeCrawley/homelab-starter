@@ -1,0 +1,22 @@
+# Paste into docker-compose.yml under services:, then replace REPLACE_ME_* values.
+  REPLACE_ME_name:
+    build: ./apps/REPLACE_ME_name
+    container_name: REPLACE_ME_name
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+    networks:
+      - web
+      # - internal        # uncomment if this app talks to Postgres
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.REPLACE_ME_name.rule=Host(`REPLACE_ME_name.localhost`)"
+      - "traefik.http.routers.REPLACE_ME_name.entrypoints=web"
+      - "traefik.http.services.REPLACE_ME_name.loadbalancer.server.port=8000"
+      - "prometheus.scrape=true"
+      - "prometheus.port=8000"
+      - "portal.tile=true"
+      - "portal.title=REPLACE_ME_Title"
+      - "portal.description=REPLACE_ME one-line description"
+      - "portal.section=apps"
+      - "portal.url=http://REPLACE_ME_name.localhost/"

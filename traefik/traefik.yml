@@ -1,0 +1,28 @@
+# Static configuration. Changing this file requires a Traefik restart.
+api:
+  dashboard: true
+  insecure: true          # dashboard on :8080, no auth — compose binds it to 127.0.0.1 only; never publish it
+
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+  metrics:
+    address: ":8082"
+
+providers:
+  docker:
+    exposedByDefault: false   # only containers with traefik.enable=true are routed
+    watch: true
+    network: homelab_web      # the real Docker network name (compose "web" is named homelab_web); must match or multi-network apps 504
+  file:
+    directory: /etc/traefik
+    watch: true
+
+log:
+  level: INFO
+
+metrics:
+  prometheus:
+    entryPoint: metrics

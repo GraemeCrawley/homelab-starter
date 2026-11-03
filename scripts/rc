@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# rc — spin up (or attach to) a per-app Claude Code remote-control session.
+# OPTIONAL: only needed if you drive apps from Claude Code on your phone.
+# Requires: tmux, claude (Claude Code CLI).
+#
+# Usage: scripts/rc <app> [--detach|-d]
+#   <app>       an app under apps/ (dir created if missing)
+#   --detach    don't attach; leave detached and print how to reach it
+#               (also automatic when stdout isn't a TTY)
+set -euo pipefail
+
+APPS_DIR="${RC_PROJECTS_DIR:-$(cd "$(dirname "$0")/.." && pwd)/apps}"
+READY_TIMEOUT=40; RC_TIMEOUT=15; POLL_INTERVAL=0.5
+TRUST_RE='trust this folder|Quick safety check'
+READY_RE='\? for shortcuts'
+RC_RE='/rc active'
+die(){ echo "rc: $*" >&2; exit 1; }
+
+NAME=""; DETACH=0
+while [[ $# -gt 0 ]]; do case "$1" in
+  -d|--detach) DETACH=1;;
+  -h|--help) awk 'NR==1{next}/^#/{sub(/^# ?/,"");print;next}{exit}' "$0"; exit 0;;
+  -*) die "unknown option: $1";;
+  *) [[ -z "$NAME" ]] && NAME="$1" || die "unexpected arg: $1";;
+esac; shift; done
+[[ -n "$NAME" ]] || die "usage: rc <app> [--detach]"
+command -v tmux >/dev/null || die "tmux not found"
+
+PROJ="$APPS_DIR/$NAME"
+[[ -d "$PROJ" ]] || { mkdir -p "$PROJ"; echo "rc: created $PROJ"; }
+SESSION="$(printf '%s' "$NAME" | tr '.:' '--')-claude"
+[[ -t 1 ]] || DETACH=1
+pane(){ tmux capture-pane -p -t "$SESSION" 2>/dev/null || true; }
+report(){ echo "rc: session '$SESSION'"; echo "    project: $PROJ"; echo "    attach:  tmux attach -t $SESSION"; }
+
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+  [[ "$DETACH" -eq 1 ]] && { echo "rc: '$SESSION' exists; not relaunching."; report; exit 0; }
+  exec tmux attach -t "$SESSION"
+fi
+
+tmux new-session -d -s "$SESSION" -c "$PROJ"
+tmux send-keys -t "$SESSION" 'claude' Enter
+trust_handled=0; ready=0; deadline=$(( $(date +%s) + READY_TIMEOUT ))
+while [[ $(date +%s) -lt $deadline ]]; do
+  buf="$(pane)"
+  if [[ "$trust_handled" -eq 0 ]] && grep -qiE "$TRUST_RE" <<<"$buf"; then
+    # The trust prompt highlights "No, exit" by default; bare Enter quits Claude.
+    # Move to "Yes" and confirm it's highlighted before Enter (a Down sent before
+    # the menu takes input is dropped).
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      grep -qE '❯ *(1\. *)?Yes' <<<"$buf" && break
+      tmux send-keys -t "$SESSION" Down; sleep 0.5; buf="$(pane)"
+    done
+    grep -qE '❯ *(1\. *)?Yes' <<<"$buf" || { echo "rc: trust prompt never reached 'Yes' — not pressing Enter." >&2; break; }
+    tmux send-keys -t "$SESSION" Enter; trust_handled=1; sleep "$POLL_INTERVAL"; continue; fi
+  grep -qE "$READY_RE" <<<"$buf" && { ready=1; break; }
+  sleep "$POLL_INTERVAL"
+done
+if [[ "$ready" -ne 1 ]]; then
+  echo "rc: WARNING — input box didn't appear in ${READY_TIMEOUT}s." >&2
+  # Never type into a bare shell: if Claude exited, /remote-control would run as a command.
+  tmux list-panes -t "$SESSION" -F '#{pane_current_command}' | grep -qiE 'claude|node' \
+    || die "Claude isn't running in $SESSION — not sending /remote-control. Attach: tmux attach -t $SESSION"
+fi
+tmux send-keys -t "$SESSION" '/remote-control' Enter
+rc_active=0; rc_deadline=$(( $(date +%s) + RC_TIMEOUT ))
+while [[ $(date +%s) -lt $rc_deadline ]]; do
+  grep -qF "$RC_RE" <<<"$(pane)" && { rc_active=1; break; }; sleep "$POLL_INTERVAL"; done
+if [[ "$DETACH" -eq 1 ]]; then
+  [[ "$rc_active" -eq 1 ]] && echo "rc: '$SESSION' up, remote-control ACTIVE." \
+    || echo "rc: '$SESSION' launched, /rc not confirmed — attach to check." >&2
+  report
+else exec tmux attach -t "$SESSION"; fi

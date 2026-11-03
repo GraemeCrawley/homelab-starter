@@ -1,0 +1,11 @@
+# Dynamic configuration (hot-reloaded). Reusable middlewares live here.
+http:
+  middlewares:
+    security-headers:
+      headers:
+        frameDeny: true
+        contentTypeNosniff: true
+        browserXssFilter: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+        stsSeconds: 31536000         # only meaningful once you serve HTTPS (Phase 2)
+        stsIncludeSubdomains: true

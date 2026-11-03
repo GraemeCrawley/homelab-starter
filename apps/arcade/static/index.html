@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcade — Number Guess</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #12141c;
+    --panel: #1c1f2b;
+    --accent: #6ee7b7;
+    --accent-dim: #3b8a6a;
+    --text: #e8e9ee;
+    --muted: #8a8fa3;
+    --danger: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 0%, #1a1e2e 0%, var(--bg) 60%);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    padding: 24px;
+  }
+  .layout {
+    display: flex;
+    gap: 24px;
+    max-width: 780px;
+    width: 100%;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .game {
+    flex: 1 1 340px;
+    max-width: 380px;
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 1.5rem;
+    letter-spacing: 0.02em;
+  }
+  .subtitle {
+    margin: 0 0 20px;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .guess-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  input[type="number"] {
+    flex: 1;
+    background: #10121a;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: var(--text);
+    font-size: 1rem;
+  }
+  input[type="number"]:focus { outline: 2px solid var(--accent-dim); }
+  button {
+    background: var(--accent);
+    color: #0b1f17;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease;
+  }
+  button:hover { background: #8ff0c4; }
+  button:active { transform: scale(0.97); }
+  button.secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid rgba(255,255,255,0.18);
+  }
+  button.secondary:hover { background: rgba(255,255,255,0.06); }
+  #message {
+    min-height: 48px;
+    font-size: 1rem;
+    line-height: 1.4;
+    margin-bottom: 12px;
+  }
+  #message.win { color: var(--accent); font-weight: 600; }
+  #message.hint { color: var(--muted); }
+  .stats {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 16px;
+  }
+  .board {
+    flex: 1 1 260px;
+    max-width: 300px;
+  }
+  .board h2 {
+    margin: 0 0 12px;
+    font-size: 1.1rem;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  ul#leaderboard {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  ul#leaderboard li {
+    background: #10121a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.9rem;
+    border: 1px solid rgba(255,255,255,0.04);
+  }
+  .footer-note {
+    margin-top: 20px;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+  <div class="layout">
+    <div class="card game">
+      <h1>Guess the Number</h1>
+      <p class="subtitle">I'm thinking of a number between 1 and 100. Fewer guesses = higher score.</p>
+
+      <div class="stats">
+        <span id="attempts">Attempts: 0</span>
+        <span id="range">Range: 1–100</span>
+      </div>
+
+      <div class="guess-row">
+        <input type="number" id="guessInput" min="1" max="100" placeholder="Your guess" autocomplete="off">
+        <button id="guessBtn">Guess</button>
+      </div>
+
+      <div id="message" class="hint">Enter a number and press Guess.</div>
+
+      <button id="resetBtn" class="secondary">New Game</button>
+
+      <p class="footer-note">Scores are saved to the Postgres leaderboard on the right.</p>
+    </div>
+
+    <div class="card board">
+      <h2>Leaderboard</h2>
+      <ul id="leaderboard">
+<!--LEADERBOARD-->
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const MIN = 1, MAX = 100;
+      let target = randomTarget();
+      let attempts = 0;
+      let won = false;
+
+      const input = document.getElementById('guessInput');
+      const guessBtn = document.getElementById('guessBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const message = document.getElementById('message');
+      const attemptsEl = document.getElementById('attempts');
+
+      function randomTarget() {
+        return Math.floor(Math.random() * (MAX - MIN + 1)) + MIN;
+      }
+
+      function setMessage(text, cls) {
+        message.textContent = text;
+        message.className = cls || '';
+      }
+
+      function resetGame() {
+        target = randomTarget();
+        attempts = 0;
+        won = false;
+        attemptsEl.textContent = 'Attempts: 0';
+        setMessage('Enter a number and press Guess.', 'hint');
+        input.value = '';
+        input.disabled = false;
+        guessBtn.disabled = false;
+        input.focus();
+      }
+
+      function scoreFor(attemptsUsed) {
+        // Fewer guesses = higher score. Floor at 10 so every win counts.
+        return Math.max(100 - (attemptsUsed - 1) * 8, 10);
+      }
+
+      async function submitScore(name, score) {
+        try {
+          await fetch('/scores', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, score })
+          });
+        } catch (e) {
+          // Best-effort: ignore network errors (e.g. DB unavailable in dev)
+        }
+      }
+
+      function handleGuess() {
+        if (won) return;
+        const raw = input.value.trim();
+        const guess = Number(raw);
+
+        if (raw === '' || Number.isNaN(guess) || guess < MIN || guess > MAX) {
+          setMessage(`Enter a whole number between ${MIN} and ${MAX}.`, 'hint');
+          return;
+        }
+
+        attempts += 1;
+        attemptsEl.textContent = 'Attempts: ' + attempts;
+
+        if (guess === target) {
+          won = true;
+          const score = scoreFor(attempts);
+          setMessage(`Correct! ${target} in ${attempts} guess${attempts === 1 ? '' : 'es'}. Score: ${score}`, 'win');
+          input.disabled = true;
+          guessBtn.disabled = true;
+
+          setTimeout(async () => {
+            let name = window.prompt('New high score! Enter your name for the leaderboard:', '');
+            if (name) {
+              name = name.trim().slice(0, 40);
+              if (name) {
+                await submitScore(name, score);
+              }
+            }
+            window.location.reload();
+          }, 50);
+        } else if (guess < target) {
+          setMessage('Too low. Try higher.', 'hint');
+        } else {
+          setMessage('Too high. Try lower.', 'hint');
+        }
+      }
+
+      guessBtn.addEventListener('click', handleGuess);
+      resetBtn.addEventListener('click', resetGame);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleGuess();
+      });
+
+      input.focus();
+    })();
+  </script>
+</body>
+</html>
